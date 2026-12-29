@@ -1,10 +1,14 @@
 import { CLIENT_ID, SCOPE } from './config.js';
 import { classify } from './lib/audit.js';
+import { startSnake } from './snake.js';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 class AuthError extends Error {}
+
+let activeScan = null; // { cancelled } while a scan runs
+let game = null; // running Snake game, if any
 
 // ---------- views ----------
 
@@ -71,6 +75,7 @@ async function connect() {
         await chrome.storage.local.set({ token: r.access_token });
         $('device').classList.add('hidden');
         show('scan');
+        scan();
         return;
       }
       if (r.error === 'slow_down') intervalMs += 5000;
@@ -83,6 +88,17 @@ async function connect() {
   } finally {
     $('connect').disabled = false;
   }
+}
+
+async function copyCode() {
+  const btn = $('copy-code');
+  try {
+    await navigator.clipboard.writeText($('user-code').textContent);
+    btn.textContent = 'Copied';
+  } catch {
+    btn.textContent = 'Select the code';
+  }
+  setTimeout(() => (btn.textContent = 'Copy'), 1600);
 }
 
 // ---------- GitHub API ----------
@@ -127,10 +143,11 @@ async function mapLimit(items, limit, fn) {
   return out;
 }
 
-async function loadRepos(token, onProgress) {
+async function loadRepos(token, run, onProgress) {
   const list = await listOwnedRepos(token);
   let done = 0;
-  return mapLimit(list, 8, async (r) => {
+  const repos = await mapLimit(list, 8, async (r) => {
+    if (run.cancelled) return null;
     let treeSha = null;
     try {
       const branch = await api(`/repos/${r.full_name}/branches/${encodeURIComponent(r.default_branch)}`, token);
@@ -139,7 +156,7 @@ async function loadRepos(token, onProgress) {
       // An empty repo has no branch yet, so GitHub answers 404.
       if (err.status !== 404) throw err;
     }
-    onProgress(++done, list.length);
+    onProgress(++done, list.length, r.name);
     return {
       name: r.name,
       fullName: r.full_name,
@@ -152,9 +169,13 @@ async function loadRepos(token, onProgress) {
       url: r.html_url,
     };
   });
+  return repos.filter(Boolean);
 }
 
-// ---------- scan and render ----------
+// ---------- render ----------
+
+const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const dateFormat = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -163,99 +184,165 @@ function el(tag, className, text) {
   return node;
 }
 
-function renderItem(result, repoByName) {
-  const repo = repoByName.get(result.name);
-  const li = el('li', `item${result.suggest ? ' suggest' : ''}`);
+function link(label, href, className) {
+  const a = el('a', className, label);
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  return a;
+}
 
-  const main = el('div', 'item-main');
-  main.append(el('div', 'item-name', result.fullName));
-  const reasons = el('div', 'reasons');
-  for (const reason of result.reasons) reasons.append(el('span', 'reason', reason));
-  main.append(reasons);
+function statBox(value, label, accent = false) {
+  const box = el('div', `stat${accent ? ' accent' : ''}`);
+  box.append(el('b', '', String(value)), el('span', '', label));
+  return box;
+}
 
-  const actions = el('div', 'item-actions');
-  const open = el('a', 'btn small', 'Open repo');
-  open.href = repo.url;
-  open.target = '_blank';
-  open.rel = 'noopener';
-  // Deleting is done on GitHub by the user. The extension never deletes.
-  const remove = el('a', 'btn small', 'Delete on GitHub');
-  remove.href = `${repo.url}/settings#danger-zone`;
-  remove.target = '_blank';
-  remove.rel = 'noopener';
-  actions.append(open, remove);
+function renderItem(result, repo) {
+  const li = el('li', `card${result.suggest ? ' suggest' : ''}`);
+
+  const main = el('div', 'card-main');
+  main.append(el('div', 'card-name', repo.name));
+  const pushed = Number.isFinite(repo.pushedAt) ? `Last pushed ${dateFormat.format(repo.pushedAt)}` : 'Never pushed';
+  main.append(el('div', 'card-meta', pushed));
+  const chips = el('div', 'chips');
+  for (const reason of result.reasons) chips.append(el('span', 'chip', reason));
+  main.append(chips);
+
+  // The extension never deletes. Deleting happens on GitHub, by the user.
+  const actions = el('div', 'card-actions');
+  actions.append(
+    link('Open', repo.url, 'btn small'),
+    link('Delete on GitHub', `${repo.url}/settings#danger-zone`, 'btn small danger'),
+  );
 
   li.append(main, actions);
   return li;
 }
 
 function renderResults(results, repos) {
-  const repoByName = new Map(repos.map((r) => [r.name, r]));
+  const byName = new Map(repos.map((r) => [r.name, r]));
   const suggested = results.filter((r) => r.suggest);
   const review = results.filter((r) => !r.suggest);
 
-  const summary = $('summary');
-  summary.replaceChildren(
-    statBox(repos.length, 'repos scanned'),
-    statBox(suggested.length, 'suggested'),
-    statBox(review.length, 'to review'),
+  $('summary').replaceChildren(
+    statBox(repos.length, 'Repos scanned'),
+    statBox(suggested.length, 'Suggested', suggested.length > 0),
+    statBox(review.length, 'Worth a look'),
   );
-  summary.classList.remove('hidden');
+  $('summary').classList.remove('hidden');
 
-  $('suggest-list').replaceChildren(...suggested.map((r) => renderItem(r, repoByName)));
-  $('review-list').replaceChildren(...review.map((r) => renderItem(r, repoByName)));
-  $('suggest-title').classList.toggle('hidden', suggested.length === 0);
-  $('review-title').classList.toggle('hidden', review.length === 0);
+  $('suggest-list').replaceChildren(...suggested.map((r) => renderItem(r, byName.get(r.name))));
+  $('review-list').replaceChildren(...review.map((r) => renderItem(r, byName.get(r.name))));
+  $('suggest-section').classList.toggle('hidden', suggested.length === 0);
+  $('review-section').classList.toggle('hidden', review.length === 0);
+  $('clean').classList.toggle('hidden', results.length > 0);
 
-  if (results.length === 0) {
-    $('status').textContent = 'Nothing suspicious. Your repos look tidy.';
+  if (suggested.length > 0) {
+    $('status').textContent = `${count(suggested.length, 'repo')} to consider. Check each one on GitHub before you delete.`;
+  } else if (review.length > 0) {
+    $('status').textContent = `Nothing certain. ${count(review.length, 'repo')} worth a look.`;
   } else {
-    $('status').textContent = 'Review each suggestion before you delete anything on GitHub.';
+    $('status').textContent = 'All clear.';
   }
 }
 
-function statBox(value, label) {
-  const box = el('div', 'stat');
-  box.append(el('b', '', String(value)), el('span', '', label));
-  return box;
+// ---------- scan ----------
+
+function setScanning(on) {
+  $('scan').disabled = on;
+  $('stop').classList.toggle('hidden', !on);
+  $('progress').classList.toggle('hidden', !on);
+  if (on) {
+    for (const id of ['summary', 'suggest-section', 'review-section', 'clean']) $(id).classList.add('hidden');
+    $('live').replaceChildren();
+    $('bar').classList.add('indeterminate');
+    $('fill').style.width = '0%';
+  }
+}
+
+function addChecked(name) {
+  const list = $('live');
+  list.prepend(el('li', '', name));
+  while (list.children.length > 60) list.lastElementChild.remove();
+}
+
+function startGame() {
+  stopGame();
+  game = startSnake($('snake'), (score) => {
+    $('snake-score').textContent = String(score);
+  });
+}
+
+function stopGame() {
+  if (game) {
+    game.stop();
+    game = null;
+  }
 }
 
 async function scan() {
   showError('');
   const token = await getToken();
   if (!token) return show('connect');
+  if (activeScan) return;
 
-  $('scan').disabled = true;
-  $('status').textContent = 'Scanning…';
+  const run = { cancelled: false };
+  activeScan = run;
+  setScanning(true);
+  startGame();
+  $('status').textContent = 'Listing your repos…';
+
   try {
-    const repos = await loadRepos(token, (done, total) => {
-      $('status').textContent = `Scanning… ${done} of ${total}`;
+    const repos = await loadRepos(token, run, (done, total, name) => {
+      $('bar').classList.remove('indeterminate');
+      $('fill').style.width = `${Math.round((done / total) * 100)}%`;
+      $('status').textContent = `Checked ${done} of ${total}…`;
+      addChecked(name);
     });
-    renderResults(classify(repos), repos);
+    if (run.cancelled) {
+      $('status').textContent = 'Scan stopped. Scan again to see results.';
+    } else {
+      renderResults(classify(repos), repos);
+    }
   } catch (err) {
     if (err instanceof AuthError) {
       await clearToken();
       show('connect');
       showError('Your GitHub connection expired. Connect again.');
     } else {
-      showError(err.message);
-      $('status').textContent = 'Scan failed.';
+      showError(`Scan failed: ${err.message}`);
+      $('status').textContent = 'The scan did not finish.';
     }
   } finally {
-    $('scan').disabled = false;
+    activeScan = null;
+    stopGame();
+    setScanning(false);
   }
 }
 
 // ---------- wiring ----------
 
 $('connect').addEventListener('click', connect);
+$('copy-code').addEventListener('click', copyCode);
 $('scan').addEventListener('click', scan);
+$('stop').addEventListener('click', () => {
+  if (!activeScan) return;
+  activeScan.cancelled = true;
+  $('status').textContent = 'Stopping…';
+});
 $('disconnect').addEventListener('click', async () => {
+  if (activeScan) activeScan.cancelled = true;
   await clearToken();
   show('connect');
   showError('');
 });
 
 (async () => {
-  show((await getToken()) ? 'scan' : 'connect');
+  if (await getToken()) {
+    show('scan');
+    scan();
+  } else {
+    show('connect');
+  }
 })();

@@ -58,11 +58,11 @@ export function classify(repos, { staleDays = 180, copyGapDays = 30, now = Date.
   for (const r of active) {
     const reasons = [];
     const stale = now - r.pushedAt > staleDays * DAY_MS;
-    if (sameCodeOf.has(r.name)) reasons.push(`same code as ${sameCodeOf.get(r.name)}`);
-    if (olderCopyOf.has(r.name)) reasons.push(`older copy of ${olderCopyOf.get(r.name)}`);
-    if (!r.treeSha) reasons.push('empty repo');
-    if (stale) reasons.push(`no push in ${staleDays}+ days`);
-    if (r.fork) reasons.push('fork');
+    if (sameCodeOf.has(r.name)) reasons.push(`Same code as ${sameCodeOf.get(r.name)}`);
+    if (olderCopyOf.has(r.name)) reasons.push(`Older copy of ${olderCopyOf.get(r.name)}`);
+    if (!r.treeSha) reasons.push('Empty repo');
+    if (stale) reasons.push(`Untouched for ${staleDays}+ days`);
+    if (r.fork) reasons.push('Forked from another project');
     if (reasons.length === 0) continue;
     const suggest =
       sameCodeOf.has(r.name) ||

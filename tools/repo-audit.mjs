@@ -73,17 +73,17 @@ function selfTest() {
   ];
   const byName = Object.fromEntries(classify(repos, { now }).map((r) => [r.name, r]));
   assert.equal(byName['a'], undefined, 'keeper of identical group is not flagged');
-  assert.deepEqual(byName['b-copy'].reasons, ['same code as a', 'no push in 180+ days']);
+  assert.deepEqual(byName['b-copy'].reasons, ['Same code as a', 'Untouched for 180+ days']);
   assert.equal(byName['b-copy'].suggest, true);
   assert.equal(byName['solo-old'].suggest, true, 'stale, no stars is suggested');
   assert.equal(byName['solo-old-starred'].suggest, false, 'starred stale repo is kept');
   assert.equal(byName['fresh-unique'], undefined);
   assert.equal(byName['arch'], undefined, 'archived repos are ignored');
-  assert.deepEqual(byName['qa-old'].reasons, ['older copy of qa', 'no push in 180+ days']);
+  assert.deepEqual(byName['qa-old'].reasons, ['Older copy of qa', 'Untouched for 180+ days']);
   assert.equal(byName['qa-old'].suggest, true, 'old copy of a newer repo is suggested');
   assert.equal(byName['qa'], undefined, 'newer repo is kept');
   assert.equal(byName['lag'], undefined, 'size lag: repo with a branch is not empty');
-  assert.deepEqual(byName['blank'].reasons, ['empty repo'], 'no branch means empty');
+  assert.deepEqual(byName['blank'].reasons, ['Empty repo'], 'no branch means empty');
   assert.equal(byName['blank'].suggest, true);
   console.log('selftest ok');
 }

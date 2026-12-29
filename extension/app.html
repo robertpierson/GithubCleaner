@@ -8,53 +8,90 @@
   </head>
   <body>
     <header class="top">
-      <div class="brand">GitHub Cleaner</div>
+      <div class="brand"><span class="mark" aria-hidden="true"></span>GitHub Cleaner</div>
       <button id="disconnect" class="link hidden" type="button">Disconnect</button>
     </header>
 
     <main class="wrap">
-      <!-- Step 1: connect -->
-      <section id="view-connect" class="hidden">
-        <h1>Find the repos you forgot about</h1>
+      <!-- Connect -->
+      <section id="view-connect" class="connect hidden">
+        <h1>Clean out old repos</h1>
         <p class="lede">
-          Scans your GitHub for empty repos, old copies and abandoned projects.
-          It only suggests. You decide what to delete, on GitHub.
+          Finds empty repos, old copies and projects nobody has touched in months.
+          It only suggests. You delete on GitHub.
         </p>
         <button id="connect" class="btn primary" type="button">Connect GitHub</button>
+        <ul class="promises">
+          <li>Never deletes anything</li>
+          <li>Sign-in stays in this browser</li>
+          <li>Disconnect any time</li>
+        </ul>
 
         <div id="device" class="device hidden">
-          <p>Copy this code, then approve it on GitHub:</p>
-          <div class="code" id="user-code"></div>
+          <p class="device-title">Enter this code on GitHub</p>
+          <div class="code-row">
+            <div class="code" id="user-code"></div>
+            <button id="copy-code" class="btn small" type="button">Copy</button>
+          </div>
           <div class="row">
             <a id="open-github" class="btn primary" target="_blank" rel="noopener">Open GitHub</a>
-            <span class="muted" id="waiting">Waiting for approvalâ€¦</span>
+            <span class="waiting"><span class="spinner" aria-hidden="true"></span><span id="waiting">Waiting for approval…</span></span>
           </div>
         </div>
       </section>
 
-      <!-- Step 2: scan and results -->
+      <!-- Scan and results -->
       <section id="view-scan" class="hidden">
         <div class="scan-head">
           <div>
             <h1>Your repos</h1>
-            <p class="muted" id="status">Ready to scan.</p>
+            <p class="muted" id="status" role="status" aria-live="polite"></p>
           </div>
-          <button id="scan" class="btn primary" type="button">Scan my GitHub</button>
+          <div class="head-actions">
+            <button id="stop" class="btn hidden" type="button">Stop</button>
+            <button id="scan" class="btn primary" type="button">Scan again</button>
+          </div>
+        </div>
+
+        <!-- Shown while scanning: progress, live list, and Snake -->
+        <div id="progress" class="progress hidden">
+          <div class="bar" id="bar"><div class="fill" id="fill"></div></div>
+          <div class="progress-body">
+            <div class="game">
+              <div class="game-head">
+                <span>Snake while you wait</span>
+                <span class="score">Score <b id="snake-score">0</b></span>
+              </div>
+              <canvas id="snake" width="400" height="400" aria-label="Snake game"></canvas>
+            </div>
+            <div class="checked">
+              <div class="checked-head">Checked so far</div>
+              <ul id="live" class="live"></ul>
+            </div>
+          </div>
         </div>
 
         <div id="summary" class="summary hidden"></div>
 
-        <h2 id="suggest-title" class="hidden">Suggested for deletion</h2>
-        <ul id="suggest-list" class="list"></ul>
+        <section id="suggest-section" class="hidden">
+          <h2>Suggested for deletion</h2>
+          <ul id="suggest-list" class="list"></ul>
+        </section>
 
-        <h2 id="review-title" class="hidden">Review</h2>
-        <ul id="review-list" class="list"></ul>
+        <section id="review-section" class="hidden">
+          <h2>Worth a look</h2>
+          <ul id="review-list" class="list"></ul>
+        </section>
+
+        <div id="clean" class="clean hidden">
+          <p class="clean-title">Nothing to clean up</p>
+          <p class="muted">No empty repos, old copies or long-untouched projects found.</p>
+        </div>
       </section>
 
-      <p id="error" class="error hidden" role="alert"></p>
+      <div id="error" class="error hidden" role="alert"></div>
     </main>
 
     <script type="module" src="app.js"></script>
   </body>
 </html>
-
