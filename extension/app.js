@@ -4,17 +4,63 @@ import { startSnake } from './snake.js';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const EASE_OUT = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 
 class AuthError extends Error {}
 
 let activeScan = null; // { cancelled } while a scan runs
 let game = null; // running Snake game, if any
 
+// ---------- motion (skipped when the user prefers reduced motion) ----------
+
+function animateIn(node) {
+  if (reduceMotion.matches || !node.animate) return;
+  node.animate(
+    [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }],
+    { duration: 360, easing: EASE_OUT },
+  );
+}
+
+function fadeOut(node) {
+  if (node.classList.contains('hidden')) return Promise.resolve();
+  if (reduceMotion.matches || !node.animate) {
+    node.classList.add('hidden');
+    return Promise.resolve();
+  }
+  const anim = node.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease-out', fill: 'forwards' });
+  return anim.finished.then(() => {
+    anim.cancel();
+    // A new scan may have started during the fade; leave the panel visible then.
+    if (!activeScan) node.classList.add('hidden');
+  });
+}
+
+function countUp(node, to) {
+  if (reduceMotion.matches) {
+    node.textContent = String(to);
+    return;
+  }
+  const start = performance.now();
+  const duration = 520;
+  const tick = (now) => {
+    const t = Math.min(1, (now - start) / duration);
+    const eased = 1 - (1 - t) ** 3;
+    node.textContent = String(Math.round(to * eased));
+    if (t < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
 // ---------- views ----------
 
 function show(view) {
-  $('view-connect').classList.toggle('hidden', view !== 'connect');
-  $('view-scan').classList.toggle('hidden', view !== 'scan');
+  for (const [name, id] of [['connect', 'view-connect'], ['scan', 'view-scan']]) {
+    const node = $(id);
+    const wasHidden = node.classList.contains('hidden');
+    node.classList.toggle('hidden', view !== name);
+    if (view === name && wasHidden) animateIn(node);
+  }
   $('disconnect').classList.toggle('hidden', view !== 'scan');
 }
 
@@ -22,6 +68,7 @@ function showError(message) {
   const el = $('error');
   el.textContent = message;
   el.classList.toggle('hidden', !message);
+  if (message) animateIn(el);
 }
 
 // ---------- token storage (the user never sees it) ----------
@@ -60,6 +107,7 @@ async function connect() {
     $('user-code').textContent = dev.user_code;
     $('open-github').href = dev.verification_uri;
     $('device').classList.remove('hidden');
+    animateIn($('device'));
     $('waiting').textContent = 'Waiting for approval…';
 
     let intervalMs = (dev.interval || 5) * 1000;
@@ -184,22 +232,26 @@ function el(tag, className, text) {
   return node;
 }
 
-function link(label, href, className) {
+function link(label, href, className, description) {
   const a = el('a', className, label);
   a.href = href;
   a.target = '_blank';
   a.rel = 'noopener';
+  if (description) a.setAttribute('aria-label', `${label}: ${description}`);
   return a;
 }
 
 function statBox(value, label, accent = false) {
   const box = el('div', `stat${accent ? ' accent' : ''}`);
-  box.append(el('b', '', String(value)), el('span', '', label));
+  const number = el('b', '', '0');
+  box.append(number, el('span', '', label));
+  countUp(number, value);
   return box;
 }
 
-function renderItem(result, repo) {
+function renderItem(result, repo, index) {
   const li = el('li', `card${result.suggest ? ' suggest' : ''}`);
+  li.style.setProperty('--i', String(index));
 
   const main = el('div', 'card-main');
   main.append(el('div', 'card-name', repo.name));
@@ -212,8 +264,8 @@ function renderItem(result, repo) {
   // The extension never deletes. Deleting happens on GitHub, by the user.
   const actions = el('div', 'card-actions');
   actions.append(
-    link('Open', repo.url, 'btn small'),
-    link('Delete on GitHub', `${repo.url}/settings#danger-zone`, 'btn small danger'),
+    link('Open', repo.url, 'btn small', repo.name),
+    link('Delete on GitHub', `${repo.url}/settings#danger-zone`, 'btn small danger', repo.name),
   );
 
   li.append(main, actions);
@@ -232,11 +284,12 @@ function renderResults(results, repos) {
   );
   $('summary').classList.remove('hidden');
 
-  $('suggest-list').replaceChildren(...suggested.map((r) => renderItem(r, byName.get(r.name))));
-  $('review-list').replaceChildren(...review.map((r) => renderItem(r, byName.get(r.name))));
+  $('suggest-list').replaceChildren(...suggested.map((r, i) => renderItem(r, byName.get(r.name), i)));
+  $('review-list').replaceChildren(...review.map((r, i) => renderItem(r, byName.get(r.name), suggested.length + i)));
   $('suggest-section').classList.toggle('hidden', suggested.length === 0);
   $('review-section').classList.toggle('hidden', review.length === 0);
   $('clean').classList.toggle('hidden', results.length > 0);
+  if (results.length === 0) animateIn($('clean'));
 
   if (suggested.length > 0) {
     $('status').textContent = `${count(suggested.length, 'repo')} to consider. Check each one on GitHub before you delete.`;
@@ -251,14 +304,24 @@ function renderResults(results, repos) {
 
 function setScanning(on) {
   $('scan').disabled = on;
+  $('scan').textContent = on ? 'Scanning…' : 'Scan again';
+  $('view-scan').setAttribute('aria-busy', String(on));
   $('stop').classList.toggle('hidden', !on);
-  $('progress').classList.toggle('hidden', !on);
   if (on) {
+    $('progress').classList.remove('hidden');
     for (const id of ['summary', 'suggest-section', 'review-section', 'clean']) $(id).classList.add('hidden');
     $('live').replaceChildren();
     $('bar').classList.add('indeterminate');
     $('fill').style.width = '0%';
+    animateIn($('progress'));
   }
+}
+
+function setProgress(done, total) {
+  const percent = Math.round((done / total) * 100);
+  $('bar').classList.remove('indeterminate');
+  $('bar').setAttribute('aria-valuenow', String(percent));
+  $('fill').style.width = `${percent}%`;
 }
 
 function addChecked(name) {
@@ -295,8 +358,7 @@ async function scan() {
 
   try {
     const repos = await loadRepos(token, run, (done, total, name) => {
-      $('bar').classList.remove('indeterminate');
-      $('fill').style.width = `${Math.round((done / total) * 100)}%`;
+      setProgress(done, total);
       $('status').textContent = `Checked ${done} of ${total}…`;
       addChecked(name);
     });
@@ -318,7 +380,14 @@ async function scan() {
     activeScan = null;
     stopGame();
     setScanning(false);
+    fadeOut($('progress'));
   }
+}
+
+function stopScan() {
+  if (!activeScan) return;
+  activeScan.cancelled = true;
+  $('status').textContent = 'Stopping…';
 }
 
 // ---------- wiring ----------
@@ -326,16 +395,15 @@ async function scan() {
 $('connect').addEventListener('click', connect);
 $('copy-code').addEventListener('click', copyCode);
 $('scan').addEventListener('click', scan);
-$('stop').addEventListener('click', () => {
-  if (!activeScan) return;
-  activeScan.cancelled = true;
-  $('status').textContent = 'Stopping…';
-});
+$('stop').addEventListener('click', stopScan);
 $('disconnect').addEventListener('click', async () => {
   if (activeScan) activeScan.cancelled = true;
   await clearToken();
   show('connect');
   showError('');
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') stopScan();
 });
 
 (async () => {

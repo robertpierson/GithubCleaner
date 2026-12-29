@@ -27,3 +27,7 @@ Flags:
 - **no push in N+ days** with zero stars
 - **fork**: shown for review only
 
+
+## License
+
+MIT. See [LICENSE](LICENSE). Contributions welcome: open an issue or a pull request.

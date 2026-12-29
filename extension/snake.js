@@ -132,6 +132,8 @@ export function startSnake(canvas, onScore = () => {}) {
   }
 
   function onKey(e) {
+    // Keep Enter and Space working on buttons and links, e.g. Stop or Open.
+    if (e.target instanceof Element && e.target.closest('button, a, input, textarea')) return;
     const d = KEYS[e.key];
     if (d) {
       e.preventDefault();
