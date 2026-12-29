@@ -23,9 +23,12 @@ async function fetchRepos() {
   const repos = [];
   for (const r of list) {
     let treeSha = null;
-    if (r.size > 0) {
+    try {
       const branch = await gh([`repos/${r.full_name}/branches/${r.default_branch}`]);
       treeSha = branch.commit.commit.tree.sha;
+    } catch (err) {
+      // An empty repo has no branch yet, so GitHub answers 404.
+      if (!String(err.stderr).includes('HTTP 404')) throw err;
     }
     repos.push({
       name: r.name,
@@ -65,6 +68,8 @@ function selfTest() {
     repo('arch', { archived: true, treeSha: 'X', pushedAt: old }),
     repo('qa', { treeSha: 'Q1', pushedAt: fresh }),
     repo('qa-old', { treeSha: 'Q2', pushedAt: old }),
+    repo('lag', { size: 0, treeSha: 'L' }),
+    repo('blank', { size: 5, treeSha: null }),
   ];
   const byName = Object.fromEntries(classify(repos, { now }).map((r) => [r.name, r]));
   assert.equal(byName['a'], undefined, 'keeper of identical group is not flagged');
@@ -77,6 +82,9 @@ function selfTest() {
   assert.deepEqual(byName['qa-old'].reasons, ['older copy of qa', 'no push in 180+ days']);
   assert.equal(byName['qa-old'].suggest, true, 'old copy of a newer repo is suggested');
   assert.equal(byName['qa'], undefined, 'newer repo is kept');
+  assert.equal(byName['lag'], undefined, 'size lag: repo with a branch is not empty');
+  assert.deepEqual(byName['blank'].reasons, ['empty repo'], 'no branch means empty');
+  assert.equal(byName['blank'].suggest, true);
   console.log('selftest ok');
 }
 

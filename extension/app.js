@@ -96,7 +96,11 @@ async function api(path, token) {
     },
   });
   if (res.status === 401) throw new AuthError('GitHub connection expired.');
-  if (!res.ok) throw new Error(`GitHub returned ${res.status} for ${path}`);
+  if (!res.ok) {
+    const err = new Error(`GitHub returned ${res.status} for ${path}`);
+    err.status = res.status;
+    throw err;
+  }
   return res.json();
 }
 
@@ -128,9 +132,12 @@ async function loadRepos(token, onProgress) {
   let done = 0;
   return mapLimit(list, 8, async (r) => {
     let treeSha = null;
-    if (r.size > 0) {
+    try {
       const branch = await api(`/repos/${r.full_name}/branches/${encodeURIComponent(r.default_branch)}`, token);
       treeSha = branch.commit.commit.tree.sha;
+    } catch (err) {
+      // An empty repo has no branch yet, so GitHub answers 404.
+      if (err.status !== 404) throw err;
     }
     onProgress(++done, list.length);
     return {
