@@ -1,0 +1,15 @@
+﻿{
+  "manifest_version": 3,
+  "name": "GitHub Cleaner",
+  "version": "0.1.0",
+  "description": "Find old, empty and copy-pasted repos in your GitHub account. Suggests only, never deletes.",
+  "action": {
+    "default_title": "Open GitHub Cleaner"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": ["storage"],
+  "host_permissions": ["https://github.com/*", "https://api.github.com/*"]
+}
+

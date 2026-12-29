@@ -1,4 +1,4 @@
-# repo-audit
+﻿# GitHub Cleaner
 
 Finds old, empty, and copy-pasted repos in your GitHub account and suggests which to delete.
 Read-only: it never deletes anything.
@@ -16,7 +16,7 @@ node tools/repo-audit.mjs --selftest       # run the logic check
 `extension/` is a Chrome/Edge extension with the same scan and a results page.
 
 1. Chrome: open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, pick the `extension` folder.
-2. Click the Repo Audit icon, then **Connect GitHub**. Enter the short code on github.com. You never handle a token.
+2. Click the GitHub Cleaner icon, then **Connect GitHub**. Enter the short code on github.com. You never handle a token.
 3. Click **Scan my GitHub**.
 
 Setup for the author (once): register a GitHub OAuth App with **Device Flow** enabled, then put its Client ID in `extension/config.js`.
@@ -26,3 +26,4 @@ Flags:
 - **empty repo**
 - **no push in N+ days** with zero stars
 - **fork**: shown for review only
+

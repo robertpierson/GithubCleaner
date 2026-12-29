@@ -1,0 +1,60 @@
+﻿<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GitHub Cleaner</title>
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">GitHub Cleaner</div>
+      <button id="disconnect" class="link hidden" type="button">Disconnect</button>
+    </header>
+
+    <main class="wrap">
+      <!-- Step 1: connect -->
+      <section id="view-connect" class="hidden">
+        <h1>Find the repos you forgot about</h1>
+        <p class="lede">
+          Scans your GitHub for empty repos, old copies and abandoned projects.
+          It only suggests. You decide what to delete, on GitHub.
+        </p>
+        <button id="connect" class="btn primary" type="button">Connect GitHub</button>
+
+        <div id="device" class="device hidden">
+          <p>Copy this code, then approve it on GitHub:</p>
+          <div class="code" id="user-code"></div>
+          <div class="row">
+            <a id="open-github" class="btn primary" target="_blank" rel="noopener">Open GitHub</a>
+            <span class="muted" id="waiting">Waiting for approvalâ€¦</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 2: scan and results -->
+      <section id="view-scan" class="hidden">
+        <div class="scan-head">
+          <div>
+            <h1>Your repos</h1>
+            <p class="muted" id="status">Ready to scan.</p>
+          </div>
+          <button id="scan" class="btn primary" type="button">Scan my GitHub</button>
+        </div>
+
+        <div id="summary" class="summary hidden"></div>
+
+        <h2 id="suggest-title" class="hidden">Suggested for deletion</h2>
+        <ul id="suggest-list" class="list"></ul>
+
+        <h2 id="review-title" class="hidden">Review</h2>
+        <ul id="review-list" class="list"></ul>
+      </section>
+
+      <p id="error" class="error hidden" role="alert"></p>
+    </main>
+
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
+
