@@ -24,7 +24,7 @@ Setup for the author (once): register a GitHub OAuth App with **Device Flow** en
 Flags:
 - **same code as X**: byte-identical content to another repo (the newest copy is kept)
 - **empty repo**
-- **no push in N+ days** with zero stars
+- **Untouched for N+ days** with zero stars
 - **fork**: shown for review only
 
 
